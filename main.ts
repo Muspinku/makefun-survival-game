@@ -10,8 +10,7 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -19,6 +18,13 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Fail fast: the hand-in is a game, so game/index.html must exist before
+// anything is copied — a missing entry page is a build error, not a
+// dossier refusal discovered after the copy.
+if (!existsSync(join(here, 'game', 'index.html'))) {
+  throw new Error('game/index.html is missing — the entry page must exist');
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -48,6 +54,15 @@ try {
   // so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+// Verify what was written: the dossier must parse as JSON, and log its size
+// plus the screenshot count, so two runs can be compared by more than bytes.
+if (process.exitCode !== 1) {
+  const dossierText = readFileSync(join(out, 'dossier.json'), 'utf8');
+  JSON.parse(dossierText); // throws if the dossier is not valid JSON
+  const shotFiles = readdirSync(join(out, 'screenshots')).filter((f) => !f.startsWith('.'));
+  console.log(`wrote ${join(out, 'dossier.json')}: ${Buffer.byteLength(dossierText)} bytes, ${shotFiles.length} screenshots`);
 }
 
 // ---- dossier refusals: every refusal buildDossier would make, listed ----
